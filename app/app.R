@@ -19,32 +19,63 @@ munic_clean <- read_csv(
   )
 )
 munic_clean_plus <- munic_clean |>
+  select(county, viol_crime_2018, viol_crime_2019, viol_crime_2020,
+         pop_2018, pop_2019, pop_2020, pop_2021,
+         area_2018, area_2019, area_2020, area_2021)|>
   mutate(
-    violent_crime_per_pop_2018 = viol_crime_2018/pop_2018*1000,
-    violent_crime_per_pop_2019 = viol_crime_2019/pop_2019*1000,
-    violent_crime_per_pop_2020 = viol_crime_2020/pop_2020*1000,
+    viol_crime_per_pop_2018 = viol_crime_2018/pop_2018*1000,
+    viol_crime_per_pop_2019 = viol_crime_2019/pop_2019*1000,
+    viol_crime_per_pop_2020 = viol_crime_2020/pop_2020*1000,
     pop_density_2018 = pop_2018/area_2018/1000,
     pop_density_2019 = pop_2019/area_2019/1000,
     pop_density_2020 = pop_2020/area_2020/1000,
     pop_density_2021 = pop_2021/area_2021/1000,
   )|>
   mutate(
-    pop_density_avg = (pop_density_2018 + pop_density_2019 + pop_density_2020 + pop_density_2021)/4
+    pop_density_avg = (pop_density_2018 + pop_density_2019 + pop_density_2020 + pop_density_2021)
   )
 
 # Giving towns a label ------------------------------------------------------------
 
-viol_crime_per_pop <- munic_clean_plus |>
-  select(county, violent_crime_per_pop_2018, violent_crime_per_pop_2019, violent_crime_per_pop_2020) |>
+mean_viol_per_pop_2018 <- munic_clean_plus |>
+  select(county, viol_crime_per_pop_2018)|>
+  filter(!is.na(viol_crime_per_pop_2018)) |>
+  group_by(county)|>
+  summarise_at(vars(viol_crime_per_pop_2018),
+               list(mean = mean)
+              )|>
   rename(
-    "2018" = violent_crime_per_pop_2018,
-    "2019" = violent_crime_per_pop_2019,
-    "2020" = violent_crime_per_pop_2020
-  ) |>
-  pivot_longer(-county, names_to = "measure", values_to = "value")
+    "2018" = mean
+  )
+mean_viol_per_pop_2019 <- munic_clean_plus |>
+  select(county, viol_crime_per_pop_2019)|>
+  filter(!is.na(viol_crime_per_pop_2019)) |>
+  group_by(county)|>
+  summarise_at(vars(viol_crime_per_pop_2019),
+               list(mean = mean)
+  )|>
+  rename(
+    "2019" = mean
+  )
+mean_viol_per_pop_2020 <- munic_clean_plus |>
+  select(county, viol_crime_per_pop_2020)|>
+  filter(!is.na(viol_crime_per_pop_2020)) |>
+  group_by(county)|>
+  summarise_at(vars(viol_crime_per_pop_2020),
+               list(mean = mean)
+  )|>
+  rename(
+    "2020" = mean
+  )
+mean_viol_per_pop <- mean_viol_per_pop_2018 |>
+  left_join(mean_viol_per_pop_2019, join_by(county))|>
+  left_join(mean_viol_per_pop_2020, join_by(county))
 
 pop_density <- munic_clean_plus |>
   select(county, pop_density_avg) |>
+  pivot_longer(-county, names_to = "measure", values_to = "value")
+
+mean_viol_per_pop_clean <- mean_viol_per_pop |>
   pivot_longer(-county, names_to = "measure", values_to = "value")
 
 county_choices <- c(
@@ -74,7 +105,7 @@ county_choices <- c(
 # The Figure  ----------------------------------------------------------------------------
 
 # Expect 16 rows: 4 sections x 4 measures
-viol_crime_per_pop
+mean_viol_per_pop_clean
 pick_colors <- c("TRUE" = "gold", "FALSE" = "grey70")
 
 
@@ -90,7 +121,7 @@ ui <- fluidPage(
   
   h3("Violent Crimes per 1000 Residents in Each County in Years 2018 to 2020"),
   plotOutput(outputId = "fig_1"),
-  #p("a sentence or two saying what the figure shows."),
+  p("a sentence or two saying what the figure shows."),
 
   h3("Population Density in Each County in Years 2018 to 2021"),
   plotOutput(outputId = "fig_2"),
@@ -108,7 +139,7 @@ ui <- fluidPage(
 
 server <- function(input, output) {
   output$fig_1 <- renderPlot({
-    ggplot(viol_crime_per_pop, aes(x = value, y = county, fill = county == input$pick)) +
+    ggplot(mean_viol_per_pop_clean, aes(x = value, y = county, fill = county == input$pick)) +
       geom_col() +
       scale_fill_manual(values = pick_colors) +
       facet_wrap(~ measure, scales = "free_x") +
