@@ -67,15 +67,30 @@ mean_viol_per_pop_2020 <- munic_clean_plus |>
   rename(
     "2020" = mean
   )
-mean_viol_per_pop <- mean_viol_per_pop_2018 |>
-  left_join(mean_viol_per_pop_2019, join_by(county))|>
-  left_join(mean_viol_per_pop_2020, join_by(county))
+mean_viol_per_pop <- munic_clean_plus |>
+  group_by(county) |> 
+  summarise(total_pop_2018 = sum(pop_2018,na.rm=TRUE),
+            total_pop_2019 = sum(pop_2019,na.rm=TRUE),
+            total_pop_2020 = sum(pop_2020,na.rm=TRUE),
+            total_pop_2021 = sum(pop_2021,na.rm=TRUE),
+            total_viol_crime_2018 = sum(viol_crime_2018,na.rm=TRUE),
+            total_viol_crime_2019 = sum(viol_crime_2019,na.rm=TRUE),
+            total_viol_crime_2020 = sum(viol_crime_2020,na.rm=TRUE),
+            viol_crime_per_pop_2018 = sum(pop_2018, na.rm=TRUE)/sum(viol_crime_2018,na.rm=TRUE),
+            viol_crime_per_pop_2019 = sum(pop_2019)/sum(viol_crime_2019,na.rm=TRUE),
+            viol_crime_per_pop_2020 = sum(pop_2020)/sum(viol_crime_2020,na.rm=TRUE)
+            )
+#mean_viol_per_pop <- mean_viol_per_pop_2018 |>
+  #left_join(mean_viol_per_pop_2019, join_by(county))|>
+  #left_join(mean_viol_per_pop_2020, join_by(county))
 
 pop_density <- munic_clean_plus |>
   select(county, pop_density_avg) |>
   pivot_longer(-county, names_to = "measure", values_to = "value")
 
-mean_viol_per_pop_clean <- mean_viol_per_pop |>
+mean_viol_per_pop_clean_prep <- mean_viol_per_pop |>
+  select(county, viol_crime_per_pop_2018, viol_crime_per_pop_2019, viol_crime_per_pop_2020)
+mean_viol_per_pop_clean <- mean_viol_per_pop_clean_prep|>
   pivot_longer(-county, names_to = "measure", values_to = "value")
 
 county_choices <- c(
@@ -118,17 +133,23 @@ ui <- fluidPage(
   p("The decision: Which County Best Suits the Way they Wish to Raise their Children"),
 
   selectInput(inputId = "pick", label = "Choose A County:", choices = county_choices),
+  picked = 
   
   h3("Violent Crimes per 1000 Residents in Each County in Years 2018 to 2020"),
   plotOutput(outputId = "fig_1"),
-  p("a sentence or two saying what the figure shows."),
-
+  p("A longer bar means a larger violent crime rate per 1000 residents. The
+    numbers on the bottom are the rates. Three years' rates are shown since the values
+    notably vary year to year."),
+  p(strong(textOutput(outputId = "text_1", inline = TRUE))),
+  
   h3("Population Density in Each County in Years 2018 to 2021"),
   plotOutput(outputId = "fig_2"),
   #p("a sentence or two saying what the figure shows."),
 
-  h3("What this dashboard can not tell you")
-  #p("Limits of data.")
+  h3("What this dashboard can not tell you"),
+  p("Municipality level analysis."),
+  p("Anything on topics of education, health, demographic, or traffic."),
+  p("Data on years after 2021.")
   
   
   # The Figure -------------------------------------------------------------------------------------
@@ -139,7 +160,7 @@ ui <- fluidPage(
 
 server <- function(input, output) {
   output$fig_1 <- renderPlot({
-    ggplot(mean_viol_per_pop_clean, aes(x = value, y = county, fill = county == input$pick)) +
+    ggplot(mean_viol_per_pop_clean, aes(x = value, y = county, fill = county == input$pick) ) +
       geom_col() +
       scale_fill_manual(values = pick_colors) +
       facet_wrap(~ measure, scales = "free_x") +
@@ -151,6 +172,19 @@ server <- function(input, output) {
         caption = "Data from New Jersey Data Book. Rutgers Center for Government Services, New Brunswick, NJ.  njdatabook.rutgers.edu"
       ) +
       theme_minimal()
+  })
+  output$text_1 <- renderText({
+    
+    picked <- mean_viol_per_pop_clean_prep |>
+      filter(county == input$pick)
+    
+    paste0(
+      "In ", input$pick, ", ", (picked$viol_crime_per_pop_2018+picked$viol_crime_per_pop_2019+picked$viol_crime_per_pop_2020)/3, 
+      " was the average violent crimerate per year per 1000 residents over the years 2018 to 2020 (",
+      picked$viol_crime_per_pop_2018, ", then ", picked$viol_crime_per_pop_2019, ", then ", 
+      picked$viol_crime_per_pop_2020,
+      " by year)."
+    )
   })
   output$fig_2 <- renderPlot({
     ggplot(pop_density, aes(x = value, y = county, fill = county == input$pick)) +
